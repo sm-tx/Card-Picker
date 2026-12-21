@@ -30,3 +30,16 @@ data class UserCardStateEntity(
     @ColumnInfo(name = "wallet_position") val walletPosition: Int,
     @ColumnInfo(name = "claimed_credits_json") val claimedCreditsJson: String
 )
+
+/**
+ * Local history of card recommendation invocations.
+ */
+@Entity(tableName = "invocation_history")
+data class InvocationHistoryEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    @ColumnInfo(name = "timestamp_millis") val timestampMillis: Long,
+    @ColumnInfo(name = "trigger_source") val triggerSource: String,
+    @ColumnInfo(name = "merchant_name") val merchantName: String,
+    @ColumnInfo(name = "recommended_card") val recommendedCard: String,
+    val reason: String
+)

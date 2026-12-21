@@ -3,6 +3,7 @@ package com.cardpicker.app.data.repository
 import android.content.Context
 import com.cardpicker.app.data.local.CardDao
 import com.cardpicker.app.data.local.CardRuleEntity
+import com.cardpicker.app.data.local.InvocationHistoryEntity
 import com.cardpicker.app.data.local.PreferencesRepository
 import com.cardpicker.app.data.local.UserCardStateEntity
 import com.cardpicker.app.data.model.CardCatalogDto
@@ -56,6 +57,29 @@ class CardRepository(
         cardDao.observeUserCardStates()
     ) { rules, states ->
         mergeRulesAndStates(rules, states)
+    }
+
+    val historyFlow: Flow<List<InvocationHistoryEntity>> = cardDao.observeInvocationHistory()
+
+    suspend fun recordInvocation(
+        triggerSource: String,
+        merchantName: String,
+        recommendedCard: String,
+        reason: String
+    ) = withContext(Dispatchers.IO) {
+        cardDao.insertInvocationHistory(
+            InvocationHistoryEntity(
+                timestampMillis = System.currentTimeMillis(),
+                triggerSource = triggerSource,
+                merchantName = merchantName,
+                recommendedCard = recommendedCard,
+                reason = reason
+            )
+        )
+    }
+
+    suspend fun clearHistory() = withContext(Dispatchers.IO) {
+        cardDao.clearInvocationHistory()
     }
 
     suspend fun ensureSeedLoaded() = withContext(Dispatchers.IO) {

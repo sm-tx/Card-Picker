@@ -12,6 +12,7 @@ An on-device AI credit card optimizer for Android (built for Pixel devices) that
 - **Quick Settings Tile & App Shortcut:** Launch the card recommendation overlay anytime from the **Pick Card** Quick Settings tile or home-screen shortcut.
 - **Location & Mall Disambiguation:** Uses Fused Location (`PRIORITY_HIGH_ACCURACY`) and nearby venue lookup (`45m` radius). When inside a mall or dense plaza, presents a compact store picker so you can tap the exact merchant.
 - **My Cards & Statement Credit Tracking:** Toggle the cards you own and mark periodic statement credits (e.g., quarterly Resy or lululemon credits) as claimed so the optimizer never recommends an exhausted perk.
+- **Recommendation History:** Records every invocation (trigger source, detected merchant, recommended card, reason, and timestamp) locally in Room.
 - **Offline-First Benefits Database & Background Sync:** Bundles card rules locally in Room (`card_rules` separated from local-only `user_card_state`) and supports 7-day `WorkManager` conditional `ETag` (`If-None-Match`) sync.
 
 ## Architecture

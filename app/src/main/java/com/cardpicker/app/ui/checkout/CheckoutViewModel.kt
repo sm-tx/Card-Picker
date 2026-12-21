@@ -40,6 +40,8 @@ class CheckoutViewModel(application: Application) : AndroidViewModel(application
     private val _uiState = MutableStateFlow<CheckoutUiState>(CheckoutUiState.Locating)
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
 
+    var triggerSource: String = "App / Tile"
+
     init {
         startCheckoutFlow()
     }
@@ -100,6 +102,12 @@ class CheckoutViewModel(application: Application) : AndroidViewModel(application
         val compactJson = app.cardRepository.buildCompactOwnedCardsJson(ownedCards)
         when (val result = aiEngine.recommendCard(ownedCards, compactJson, merchant)) {
             is RecommendationResult.Success -> {
+                app.cardRepository.recordInvocation(
+                    triggerSource = triggerSource,
+                    merchantName = merchant.name,
+                    recommendedCard = result.recommendation.cardName,
+                    reason = result.recommendation.reason
+                )
                 _uiState.value = CheckoutUiState.Result(
                     merchantName = merchant.name,
                     recommendation = result.recommendation

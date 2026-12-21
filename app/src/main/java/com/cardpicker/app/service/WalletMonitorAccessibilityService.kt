@@ -44,6 +44,13 @@ class WalletMonitorAccessibilityService : AccessibilityService() {
             return
         }
 
+        // If Google Wallet transitioned to a payment-complete / NFC tap confirmation screen,
+        // automatically dismiss the recommendation notification.
+        if (isPaymentCompletedEvent(event)) {
+            cancelNotification(this)
+            return
+        }
+
         val app = applicationContext as? CardPickerApp ?: return
         if (app.isCardPickerVisible) return
 
@@ -78,6 +85,20 @@ class WalletMonitorAccessibilityService : AccessibilityService() {
         const val NOTIFICATION_ID = 2001
         private const val CHANNEL_ID = "wallet_checkout_prompt"
         private const val COOLDOWN_MILLIS = 30_000L
+        private const val AUTO_DISMISS_MILLIS = 90_000L
+
+        private val PAYMENT_DONE_KEYWORDS = listOf(
+            "paid", "approved", "payment complete", "payment sent", "you paid"
+        )
+
+        private fun isPaymentCompletedEvent(event: AccessibilityEvent): Boolean {
+            val cls = event.className?.toString()?.lowercase() ?: ""
+            if (cls.contains("success") || cls.contains("receipt") || cls.contains("complete")) {
+                return true
+            }
+            val eventText = event.text.joinToString(" ").lowercase()
+            return PAYMENT_DONE_KEYWORDS.any { eventText.contains(it) }
+        }
 
         private val TRANSIENT_SYSTEM_PACKAGES = setOf(
             "com.android.systemui",
@@ -116,6 +137,7 @@ class WalletMonitorAccessibilityService : AccessibilityService() {
                 )
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+                .setTimeoutAfter(AUTO_DISMISS_MILLIS)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
                 .build()

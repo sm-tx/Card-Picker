@@ -5,6 +5,7 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cardpicker.app.CardPickerApp
 import com.cardpicker.app.data.local.AppPreferences
+import com.cardpicker.app.data.local.InvocationHistoryEntity
 import com.cardpicker.app.data.local.WalletTriggerMode
 import com.cardpicker.app.data.model.CardWithUserState
 import com.cardpicker.app.data.repository.SyncResult
@@ -22,8 +23,17 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     val cards: StateFlow<List<CardWithUserState>> = app.cardRepository.cardsFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
 
+    val history: StateFlow<List<InvocationHistoryEntity>> = app.cardRepository.historyFlow
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     val preferences: StateFlow<AppPreferences> = app.preferencesRepository.preferencesFlow
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), AppPreferences())
+
+    fun clearHistory() {
+        viewModelScope.launch {
+            app.cardRepository.clearHistory()
+        }
+    }
 
     private val _syncStatus = MutableStateFlow<String?>(null)
     val syncStatus: StateFlow<String?> = _syncStatus.asStateFlow()

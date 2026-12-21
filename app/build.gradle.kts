@@ -28,7 +28,8 @@ android {
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
 
-        val placesApiKey = localProps.getProperty("PLACES_API_KEY", "")
+        val isKeyless = project.findProperty("keyless")?.toString()?.toBoolean() == true
+        val placesApiKey = if (isKeyless) "" else localProps.getProperty("PLACES_API_KEY", "")
         buildConfigField("String", "DEFAULT_PLACES_API_KEY", "\"$placesApiKey\"")
     }
 

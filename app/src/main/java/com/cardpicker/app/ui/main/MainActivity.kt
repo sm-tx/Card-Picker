@@ -30,12 +30,12 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowDownward
-import androidx.compose.material.icons.filled.ArrowUpward
 import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.DragHandle
+import androidx.compose.material.icons.filled.DeleteOutline
+import androidx.compose.material.icons.filled.History
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
@@ -75,11 +75,14 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import com.cardpicker.app.data.local.AppPreferences
+import com.cardpicker.app.data.local.InvocationHistoryEntity
 import com.cardpicker.app.data.local.WalletTriggerMode
 import com.cardpicker.app.data.model.CardWithUserState
 import com.cardpicker.app.service.WalletMonitorAccessibilityService
 import com.cardpicker.app.ui.checkout.CheckoutBottomSheetActivity
 import com.cardpicker.app.ui.theme.CardPickerTheme
+import java.text.DateFormat
+import java.util.Date
 
 class MainActivity : ComponentActivity() {
 
@@ -91,6 +94,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             CardPickerTheme {
                 val cards by viewModel.cards.collectAsState()
+                val history by viewModel.history.collectAsState()
                 val prefs by viewModel.preferences.collectAsState()
 
                 var selectedTab by remember { mutableIntStateOf(0) }
@@ -100,9 +104,23 @@ class MainActivity : ComponentActivity() {
                         TopAppBar(
                             title = {
                                 Text(
-                                    text = if (selectedTab == 0) "My Cards" else "Settings",
+                                    text = when (selectedTab) {
+                                        0 -> "My Cards"
+                                        1 -> "History"
+                                        else -> "Settings"
+                                    },
                                     fontWeight = FontWeight.SemiBold
                                 )
+                            },
+                            actions = {
+                                if (selectedTab == 1 && history.isNotEmpty()) {
+                                    IconButton(onClick = viewModel::clearHistory) {
+                                        Icon(
+                                            imageVector = Icons.Default.DeleteOutline,
+                                            contentDescription = "Clear history"
+                                        )
+                                    }
+                                }
                             }
                         )
                     },
@@ -130,21 +148,30 @@ class MainActivity : ComponentActivity() {
                             NavigationBarItem(
                                 selected = selectedTab == 1,
                                 onClick = { selectedTab = 1 },
+                                icon = { Icon(Icons.Default.History, contentDescription = null) },
+                                label = { Text("History") }
+                            )
+                            NavigationBarItem(
+                                selected = selectedTab == 2,
+                                onClick = { selectedTab = 2 },
                                 icon = { Icon(Icons.Default.Settings, contentDescription = null) },
                                 label = { Text("Settings") }
                             )
                         }
                     }
                 ) { padding ->
-                    if (selectedTab == 0) {
-                        MyCardsTab(
+                    when (selectedTab) {
+                        0 -> MyCardsTab(
                             modifier = Modifier.padding(padding),
                             cards = cards,
                             onToggleOwned = viewModel::setCardOwned,
                             onToggleCredit = viewModel::toggleCreditClaimed
                         )
-                    } else {
-                        SettingsTab(
+                        1 -> HistoryTab(
+                            modifier = Modifier.padding(padding),
+                            history = history
+                        )
+                        else -> SettingsTab(
                             modifier = Modifier.padding(padding),
                             prefs = prefs,
                             onToggleAutoTrigger = viewModel::setAutoTriggerEnabled,
@@ -292,6 +319,100 @@ private fun MyCardsTab(
                             onCheckedChange = { onToggleOwned(card.id, true) }
                         )
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun HistoryTab(
+    modifier: Modifier = Modifier,
+    history: List<InvocationHistoryEntity>
+) {
+    if (history.isEmpty()) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(32.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "No recommendations yet",
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(modifier = Modifier.height(6.dp))
+            Text(
+                text = "Every time CardPicker recommends a card—via Google Wallet or manually—it will appear here.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        return
+    }
+
+    LazyColumn(
+        modifier = modifier.fillMaxSize(),
+        contentPadding = PaddingValues(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        itemsIndexed(history, key = { _, item -> item.id }) { _, entry ->
+            val timeLabel = remember(entry.timestampMillis) {
+                DateFormat.getDateTimeInstance(DateFormat.MEDIUM, DateFormat.SHORT)
+                    .format(Date(entry.timestampMillis))
+            }
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(24.dp),
+                colors = CardDefaults.cardColors(
+                    containerColor = MaterialTheme.colorScheme.surfaceContainerLow
+                )
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            Icon(
+                                imageVector = Icons.Default.Storefront,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(
+                                text = entry.merchantName,
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                        Text(
+                            text = entry.triggerSource,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                    Text(
+                        text = entry.recommendedCard,
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Text(
+                        text = entry.reason,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = timeLabel,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }

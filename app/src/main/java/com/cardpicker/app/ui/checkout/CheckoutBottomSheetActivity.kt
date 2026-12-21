@@ -66,6 +66,7 @@ class CheckoutBottomSheetActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         fromWallet = intent.getBooleanExtra(EXTRA_FROM_WALLET, false)
+        viewModel.triggerSource = if (fromWallet) "Google Wallet" else "App / Tile"
         triggerMode = runCatching {
             WalletTriggerMode.valueOf(
                 intent.getStringExtra(EXTRA_TRIGGER_MODE) ?: WalletTriggerMode.OVERLAY.name

@@ -44,4 +44,13 @@ interface CardDao {
 
     @Insert(onConflict = OnConflictStrategy.IGNORE)
     suspend fun insertUserCardStatesIfAbsent(states: List<UserCardStateEntity>)
+
+    @Query("SELECT * FROM invocation_history ORDER BY timestamp_millis DESC")
+    fun observeInvocationHistory(): Flow<List<InvocationHistoryEntity>>
+
+    @Insert
+    suspend fun insertInvocationHistory(entry: InvocationHistoryEntity)
+
+    @Query("DELETE FROM invocation_history")
+    suspend fun clearInvocationHistory()
 }
