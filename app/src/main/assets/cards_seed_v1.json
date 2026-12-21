@@ -1,0 +1,37 @@
+{
+  "schema_version": 1,
+  "updated_at": "2026-12-21",
+  "cards": [
+    {
+      "id": "chase_sapphire_preferred",
+      "name": "Chase Sapphire Preferred",
+      "base_rate": "1x",
+      "multipliers": [
+        { "category": "dining_takeout_delivery", "rate": "3x" },
+        { "category": "gas_ev_charging", "rate": "3x" },
+        { "category": "online_grocery", "rate": "3x", "excludes": ["Target", "Walmart", "wholesale clubs"] },
+        { "category": "vacation_homes", "rate": "3x", "examples": ["Airbnb", "Vrbo"] },
+        { "category": "streaming", "rate": "3x" },
+        { "category": "travel_general", "rate": "2x" },
+        { "category": "lyft", "rate": "5x", "valid_until": "2027-09-30" }
+      ],
+      "credits": [
+        { "id": "csp_hotel_credit", "name": "$100 Chase Travel Hotel Credit", "cadence": "annual", "merchant_hint": "Chase Travel" }
+      ]
+    },
+    {
+      "id": "amex_platinum",
+      "name": "Amex Platinum",
+      "base_rate": "1x",
+      "multipliers": [
+        { "category": "flights_direct_airline", "rate": "5x" },
+        { "category": "amex_travel_prepaid_lodging", "rate": "5x" }
+      ],
+      "credits": [
+        { "id": "amex_lulu_qtr", "name": "$75/qtr lululemon Credit", "cadence": "quarterly", "merchant_hint": "lululemon", "excludes": ["outlets"] },
+        { "id": "amex_resy_qtr", "name": "$100/qtr Resy Dining Credit", "cadence": "quarterly", "merchant_hint": "Resy participating US restaurants" },
+        { "id": "amex_equinox_yr", "name": "$300/yr Equinox Credit", "cadence": "annual", "merchant_hint": "Equinox" }
+      ]
+    }
+  ]
+}

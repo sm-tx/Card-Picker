@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">CardPicker</string>
+    <string name="tile_label">Pick Card</string>
+    <string name="shortcut_short_label">Pick Card</string>
+    <string name="shortcut_long_label">Recommend Best Credit Card</string>
+    <string name="accessibility_service_label">CardPicker Wallet Detector</string>
+    <string name="accessibility_service_description">Detects when Google Wallet is opened so CardPicker can recommend the best credit card for your current store.</string>
+</resources>
