@@ -5,6 +5,7 @@ import android.app.Application
 import android.app.NotificationManager
 import android.content.Context
 import android.os.Bundle
+import com.cardpicker.app.ai.CardRecommendationEngine
 import com.cardpicker.app.data.local.CardDatabase
 import com.cardpicker.app.data.local.PreferencesRepository
 import com.cardpicker.app.data.repository.CardRepository
@@ -25,7 +26,15 @@ class CardPickerApp : Application() {
     var isCardPickerVisible: Boolean = false
         private set
 
+    /** When CardPicker last went to the background; used to ignore window events from our own exit. */
+    @Volatile
+    var lastHiddenMillis: Long = 0L
+        private set
+
     private var resumedActivityCount: Int = 0
+
+    /** App-wide engine so Gemini Nano stays loaded between invocations (avoids cold start). */
+    val recommendationEngine: CardRecommendationEngine by lazy { CardRecommendationEngine() }
 
     lateinit var database: CardDatabase
         private set
@@ -62,6 +71,7 @@ class CardPickerApp : Application() {
             override fun onActivityPaused(activity: Activity) {
                 resumedActivityCount = (resumedActivityCount - 1).coerceAtLeast(0)
                 isCardPickerVisible = resumedActivityCount > 0
+                if (!isCardPickerVisible) lastHiddenMillis = System.currentTimeMillis()
             }
 
             override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
@@ -73,6 +83,10 @@ class CardPickerApp : Application() {
 
         appScope.launch {
             cardRepository.ensureSeedLoaded()
+        }
+        // Pre-warm Gemini Nano in the background so the first checkout is fast.
+        appScope.launch {
+            runCatching { recommendationEngine.ensureModelReady() }
         }
         BenefitsSyncWorker.schedule(this)
     }

@@ -5,6 +5,7 @@ import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
 import android.location.Location
+import android.os.SystemClock
 import androidx.core.content.ContextCompat
 import com.google.android.gms.location.LocationServices
 import com.google.android.gms.location.Priority
@@ -44,9 +45,21 @@ class LocationRepository(private val context: Context) {
 
         val cts = CancellationTokenSource()
         return try {
-            val location: Location? = withTimeoutOrNull(8_000L) {
+            // Fast path: reuse a fresh, accurate cached fix instead of waiting for a new GPS lock.
+            val cached: Location? = runCatching { fusedClient.lastLocation.await() }.getOrNull()
+            val cachedAgeMs = cached?.let {
+                (SystemClock.elapsedRealtimeNanos() - it.elapsedRealtimeNanos) / 1_000_000L
+            }
+            if (cached != null && cachedAgeMs != null &&
+                cachedAgeMs <= FRESH_FIX_MAX_AGE_MS &&
+                cached.hasAccuracy() && cached.accuracy <= FRESH_FIX_MAX_ACCURACY_M
+            ) {
+                return LocationResult.Success(cached.latitude, cached.longitude)
+            }
+
+            val location: Location? = withTimeoutOrNull(CURRENT_FIX_TIMEOUT_MS) {
                 fusedClient.getCurrentLocation(Priority.PRIORITY_HIGH_ACCURACY, cts.token).await()
-            } ?: fusedClient.lastLocation.await()
+            } ?: cached
 
             if (location != null) {
                 LocationResult.Success(location.latitude, location.longitude)
@@ -58,5 +71,11 @@ class LocationRepository(private val context: Context) {
         } finally {
             cts.cancel()
         }
+    }
+
+    companion object {
+        private const val FRESH_FIX_MAX_AGE_MS = 60_000L
+        private const val FRESH_FIX_MAX_ACCURACY_M = 50f
+        private const val CURRENT_FIX_TIMEOUT_MS = 5_000L
     }
 }

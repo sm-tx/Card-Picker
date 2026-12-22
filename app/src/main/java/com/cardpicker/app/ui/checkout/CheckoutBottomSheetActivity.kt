@@ -3,6 +3,7 @@ package com.cardpicker.app.ui.checkout
 import android.Manifest
 import android.os.Build
 import android.os.Bundle
+import android.view.WindowManager
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
@@ -81,6 +82,11 @@ class CheckoutBottomSheetActivity : ComponentActivity() {
         }.getOrDefault(WalletTriggerMode.OVERLAY)
 
         val headlessNotifyOnly = fromWallet && triggerMode == WalletTriggerMode.NOTIFICATION
+        if (headlessNotifyOnly) {
+            // Prevent window dim and animation flicker while computing in Notification-only mode.
+            window.clearFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
+            window.setWindowAnimations(0)
+        }
 
         setContent {
             CardPickerTheme {
@@ -98,7 +104,16 @@ class CheckoutBottomSheetActivity : ComponentActivity() {
                         latestResult = uiState as CheckoutUiState.Result
                         if (headlessNotifyOnly) {
                             finish()
+                            @Suppress("DEPRECATION")
+                            overridePendingTransition(0, 0)
                         }
+                    } else if (headlessNotifyOnly &&
+                        (uiState is CheckoutUiState.PickingStore ||
+                            uiState is CheckoutUiState.EmptyStores ||
+                            uiState is CheckoutUiState.Error)
+                    ) {
+                        // Restore dim when user interaction is actually needed.
+                        window.addFlags(WindowManager.LayoutParams.FLAG_DIM_BEHIND)
                     }
                 }
 

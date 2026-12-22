@@ -5,7 +5,6 @@ import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.cardpicker.app.CardPickerApp
 import com.cardpicker.app.ai.CardRecommendation
-import com.cardpicker.app.ai.CardRecommendationEngine
 import com.cardpicker.app.ai.RecommendationResult
 import com.cardpicker.app.location.LocationResult
 import com.cardpicker.app.location.PlaceCandidate
@@ -40,7 +39,7 @@ sealed interface CheckoutUiState {
 class CheckoutViewModel(application: Application) : AndroidViewModel(application) {
 
     private val app = application as CardPickerApp
-    private val aiEngine = CardRecommendationEngine()
+    private val aiEngine = app.recommendationEngine
 
     private val _uiState = MutableStateFlow<CheckoutUiState>(CheckoutUiState.Locating)
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
@@ -48,6 +47,8 @@ class CheckoutViewModel(application: Application) : AndroidViewModel(application
     var triggerSource: String = "App / Tile"
     private var cachedNearbyCandidates: List<PlaceCandidate> = emptyList()
     private var currentRadiusMeters: Double = DEFAULT_RADIUS_METERS
+    private var lastLatitude: Double = 0.0
+    private var lastLongitude: Double = 0.0
 
     init {
         startCheckoutFlow()
@@ -69,6 +70,9 @@ class CheckoutViewModel(application: Application) : AndroidViewModel(application
                     _uiState.value = CheckoutUiState.Error(message = loc.message)
                 }
                 is LocationResult.Success -> {
+                    lastLatitude = loc.latitude
+                    lastLongitude = loc.longitude
+
                     when (
                         val resolution = app.placesRepository.findNearbyMerchants(
                             latitude = loc.latitude,
@@ -153,11 +157,6 @@ class CheckoutViewModel(application: Application) : AndroidViewModel(application
                 _uiState.value = CheckoutUiState.Error(result.message)
             }
         }
-    }
-
-    override fun onCleared() {
-        super.onCleared()
-        aiEngine.close()
     }
 
     companion object {
