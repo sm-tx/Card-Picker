@@ -38,6 +38,7 @@
             android:excludeFromRecents="true"
             android:exported="true"
             android:launchMode="singleTop"
+            android:showWhenLocked="true"
             android:taskAffinity=""
             android:theme="@style/Theme.CardPicker.BottomSheet" />
 

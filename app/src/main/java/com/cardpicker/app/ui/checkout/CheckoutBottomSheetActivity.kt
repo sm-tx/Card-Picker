@@ -1,6 +1,7 @@
 package com.cardpicker.app.ui.checkout
 
 import android.Manifest
+import android.os.Build
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -25,6 +26,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CreditCard
 import androidx.compose.material.icons.filled.LocationOn
+import androidx.compose.material.icons.filled.LocationSearching
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Storefront
 import androidx.compose.material3.BottomSheetDefaults
@@ -40,6 +42,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -49,6 +52,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.cardpicker.app.data.local.WalletTriggerMode
@@ -65,6 +69,9 @@ class CheckoutBottomSheetActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+        }
         fromWallet = intent.getBooleanExtra(EXTRA_FROM_WALLET, false)
         viewModel.triggerSource = if (fromWallet) "Google Wallet" else "App / Tile"
         triggerMode = runCatching {
@@ -95,11 +102,17 @@ class CheckoutBottomSheetActivity : ComponentActivity() {
                     }
                 }
 
-                if (!headlessNotifyOnly || uiState is CheckoutUiState.PickingStore || uiState is CheckoutUiState.Error) {
+                if (!headlessNotifyOnly ||
+                    uiState is CheckoutUiState.PickingStore ||
+                    uiState is CheckoutUiState.EmptyStores ||
+                    uiState is CheckoutUiState.Error
+                ) {
                     CheckoutOverlayScreen(
                         uiState = uiState,
                         onDismiss = { finish() },
                         onRetry = { viewModel.startCheckoutFlow() },
+                        onSearchWider = { viewModel.searchWider() },
+                        onSwitchStore = { viewModel.showNearbyStores() },
                         onGrantLocation = {
                             permissionLauncher.launch(
                                 arrayOf(
@@ -143,6 +156,8 @@ private fun CheckoutOverlayScreen(
     uiState: CheckoutUiState,
     onDismiss: () -> Unit,
     onRetry: () -> Unit,
+    onSearchWider: () -> Unit,
+    onSwitchStore: () -> Unit,
     onGrantLocation: () -> Unit,
     onSelectMerchant: (PlaceCandidate) -> Unit
 ) {
@@ -169,8 +184,16 @@ private fun CheckoutOverlayScreen(
                 }
                 is CheckoutUiState.PickingStore -> {
                     StorePickerContent(
-                        candidates = uiState.candidates,
-                        onSelectMerchant = onSelectMerchant
+                        state = uiState,
+                        onSelectMerchant = onSelectMerchant,
+                        onSearchWider = onSearchWider
+                    )
+                }
+                is CheckoutUiState.EmptyStores -> {
+                    EmptyStoresContent(
+                        searchedWider = uiState.searchedWider,
+                        onSearchWider = onSearchWider,
+                        onRetry = onRetry
                     )
                 }
                 is CheckoutUiState.Computing -> {
@@ -180,7 +203,10 @@ private fun CheckoutOverlayScreen(
                     )
                 }
                 is CheckoutUiState.Result -> {
-                    RecommendationResultContent(state = uiState)
+                    RecommendationResultContent(
+                        state = uiState,
+                        onSwitchStore = onSwitchStore
+                    )
                 }
                 is CheckoutUiState.Error -> {
                     ErrorContent(
@@ -220,8 +246,9 @@ private fun LoadingStateContent(title: String, subtitle: String) {
 
 @Composable
 private fun StorePickerContent(
-    candidates: List<PlaceCandidate>,
-    onSelectMerchant: (PlaceCandidate) -> Unit
+    state: CheckoutUiState.PickingStore,
+    onSelectMerchant: (PlaceCandidate) -> Unit,
+    onSearchWider: () -> Unit
 ) {
     Column(modifier = Modifier.fillMaxWidth()) {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -232,24 +259,18 @@ private fun StorePickerContent(
             )
             Spacer(modifier = Modifier.width(8.dp))
             Text(
-                text = "Multiple stores nearby",
+                text = "Where are you checking out?",
                 style = MaterialTheme.typography.titleMedium,
                 fontWeight = FontWeight.SemiBold
             )
         }
-        Spacer(modifier = Modifier.height(4.dp))
-        Text(
-            text = "Tap the store you are checking out at:",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
-        Spacer(modifier = Modifier.height(12.dp))
+        Spacer(modifier = Modifier.height(8.dp))
         LazyColumn(
             modifier = Modifier
                 .fillMaxWidth()
                 .heightIn(max = 320.dp)
         ) {
-            items(candidates, key = { it.id.ifBlank { it.name } }) { place ->
+            items(state.candidates, key = { it.id.ifBlank { it.name } }) { place ->
                 ListItem(
                     headlineContent = {
                         Text(
@@ -262,7 +283,8 @@ private fun StorePickerContent(
                     supportingContent = {
                         val typeLabel = (place.primaryType ?: place.types.firstOrNull() ?: "store")
                             .replace('_', ' ')
-                        Text("$typeLabel • ${place.distanceMeters}m away")
+                            .replaceFirstChar { it.uppercase() }
+                        Text("$typeLabel • ${place.distanceMeters}m")
                     },
                     leadingContent = {
                         Icon(
@@ -278,11 +300,74 @@ private fun StorePickerContent(
                 HorizontalDivider()
             }
         }
+        if (state.canSearchWider) {
+            Spacer(modifier = Modifier.height(8.dp))
+            TextButton(
+                onClick = onSearchWider,
+                modifier = Modifier.align(Alignment.CenterHorizontally)
+            ) {
+                Text("Don't see your store? Search wider (150m)")
+            }
+        }
     }
 }
 
 @Composable
-private fun RecommendationResultContent(state: CheckoutUiState.Result) {
+private fun EmptyStoresContent(
+    searchedWider: Boolean,
+    onSearchWider: () -> Unit,
+    onRetry: () -> Unit
+) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 12.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Icon(
+            imageVector = Icons.Default.LocationSearching,
+            contentDescription = null,
+            modifier = Modifier.size(36.dp),
+            tint = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+        Text(
+            text = if (searchedWider) "No stores found within 150m" else "No stores found nearby",
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold,
+            textAlign = TextAlign.Center
+        )
+        Text(
+            text = "Make sure GPS is accurate or move closer to the checkout counter and try again.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            textAlign = TextAlign.Center
+        )
+        Spacer(modifier = Modifier.height(4.dp))
+        if (!searchedWider) {
+            Button(
+                onClick = onSearchWider,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text("Search Wider (150m)")
+            }
+        }
+        OutlinedButton(
+            onClick = onRetry,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
+            Spacer(modifier = Modifier.width(8.dp))
+            Text("Try Again")
+        }
+    }
+}
+
+@Composable
+private fun RecommendationResultContent(
+    state: CheckoutUiState.Result,
+    onSwitchStore: () -> Unit
+) {
     val rec = state.recommendation
 
     Column(
@@ -290,22 +375,34 @@ private fun RecommendationResultContent(state: CheckoutUiState.Result) {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Row(
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = Icons.Default.Storefront,
-                contentDescription = null,
-                modifier = Modifier.size(16.dp),
-                tint = MaterialTheme.colorScheme.onSurfaceVariant
-            )
-            Text(
-                text = state.merchantName,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                modifier = Modifier.weight(1f),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Icon(
+                    imageVector = Icons.Default.Storefront,
+                    contentDescription = null,
+                    modifier = Modifier.size(16.dp),
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Text(
+                    text = state.merchantName,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (state.hasOtherNearbyStores) {
+                TextButton(onClick = onSwitchStore) {
+                    Text("Change store")
+                }
+            }
         }
 
         Card(
@@ -362,7 +459,8 @@ private fun ErrorContent(
         Text(
             text = state.message,
             style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.error
+            color = MaterialTheme.colorScheme.error,
+            textAlign = TextAlign.Center
         )
         if (state.needsLocationPermission) {
             Button(
@@ -378,7 +476,7 @@ private fun ErrorContent(
             ) {
                 Icon(imageVector = Icons.Default.Refresh, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Retry")
+                Text("Try Again")
             }
         }
     }

@@ -28,7 +28,10 @@ data class PlaceCandidate(
 )
 
 sealed interface PlaceResolution {
-    data class SingleMerchant(val place: PlaceCandidate) : PlaceResolution
+    data class SingleMerchant(
+        val place: PlaceCandidate,
+        val allCandidates: List<PlaceCandidate> = listOf(place)
+    ) : PlaceResolution
     data class NeedsDisambiguation(val candidates: List<PlaceCandidate>) : PlaceResolution
     data object Empty : PlaceResolution
     data class Error(val message: String) : PlaceResolution
@@ -200,7 +203,10 @@ class PlacesRepository(
                 return PlaceResolution.NeedsDisambiguation(filtered.ifEmpty { candidates.take(8) })
             }
 
-            return PlaceResolution.SingleMerchant(candidates.first())
+            return PlaceResolution.SingleMerchant(
+                place = candidates.first(),
+                allCandidates = candidates.take(8)
+            )
         }
 
         @Suppress("DEPRECATION")

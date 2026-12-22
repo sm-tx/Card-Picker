@@ -17,14 +17,19 @@ import kotlinx.coroutines.launch
 
 sealed interface CheckoutUiState {
     data object Locating : CheckoutUiState
-    data class PickingStore(val candidates: List<PlaceCandidate>) : CheckoutUiState
+    data class PickingStore(
+        val candidates: List<PlaceCandidate>,
+        val canSearchWider: Boolean = true
+    ) : CheckoutUiState
+    data class EmptyStores(val searchedWider: Boolean) : CheckoutUiState
     data class Computing(
         val merchantName: String,
         val statusText: String = "Analyzing locally using your location..."
     ) : CheckoutUiState
     data class Result(
         val merchantName: String,
-        val recommendation: CardRecommendation
+        val recommendation: CardRecommendation,
+        val hasOtherNearbyStores: Boolean = false
     ) : CheckoutUiState
     data class Error(
         val message: String,
@@ -41,19 +46,22 @@ class CheckoutViewModel(application: Application) : AndroidViewModel(application
     val uiState: StateFlow<CheckoutUiState> = _uiState.asStateFlow()
 
     var triggerSource: String = "App / Tile"
+    private var cachedNearbyCandidates: List<PlaceCandidate> = emptyList()
+    private var currentRadiusMeters: Double = DEFAULT_RADIUS_METERS
 
     init {
         startCheckoutFlow()
     }
 
-    fun startCheckoutFlow() {
+    fun startCheckoutFlow(radiusMeters: Double = DEFAULT_RADIUS_METERS) {
+        currentRadiusMeters = radiusMeters
         viewModelScope.launch {
             _uiState.value = CheckoutUiState.Locating
 
             when (val loc = app.locationRepository.getCurrentCoordinates()) {
                 is LocationResult.PermissionMissing -> {
                     _uiState.value = CheckoutUiState.Error(
-                        message = "Location permission is required to detect your current store.",
+                        message = "Location permission is needed to detect nearby stores.",
                         needsLocationPermission = true
                     )
                 }
@@ -61,16 +69,28 @@ class CheckoutViewModel(application: Application) : AndroidViewModel(application
                     _uiState.value = CheckoutUiState.Error(message = loc.message)
                 }
                 is LocationResult.Success -> {
-                    when (val resolution = app.placesRepository.findNearbyMerchants(loc.latitude, loc.longitude)) {
+                    when (
+                        val resolution = app.placesRepository.findNearbyMerchants(
+                            latitude = loc.latitude,
+                            longitude = loc.longitude,
+                            radiusMeters = radiusMeters
+                        )
+                    ) {
                         is PlaceResolution.SingleMerchant -> {
+                            cachedNearbyCandidates = resolution.allCandidates
                             evaluateMerchant(resolution.place)
                         }
                         is PlaceResolution.NeedsDisambiguation -> {
-                            _uiState.value = CheckoutUiState.PickingStore(resolution.candidates)
+                            cachedNearbyCandidates = resolution.candidates
+                            _uiState.value = CheckoutUiState.PickingStore(
+                                candidates = resolution.candidates,
+                                canSearchWider = radiusMeters < WIDER_RADIUS_METERS
+                            )
                         }
                         is PlaceResolution.Empty -> {
-                            _uiState.value = CheckoutUiState.Error(
-                                "No nearby stores found within 45m. Try again closer to checkout."
+                            cachedNearbyCandidates = emptyList()
+                            _uiState.value = CheckoutUiState.EmptyStores(
+                                searchedWider = radiusMeters >= WIDER_RADIUS_METERS
                             )
                         }
                         is PlaceResolution.Error -> {
@@ -79,6 +99,21 @@ class CheckoutViewModel(application: Application) : AndroidViewModel(application
                     }
                 }
             }
+        }
+    }
+
+    fun searchWider() {
+        startCheckoutFlow(radiusMeters = WIDER_RADIUS_METERS)
+    }
+
+    fun showNearbyStores() {
+        if (cachedNearbyCandidates.isNotEmpty()) {
+            _uiState.value = CheckoutUiState.PickingStore(
+                candidates = cachedNearbyCandidates,
+                canSearchWider = currentRadiusMeters < WIDER_RADIUS_METERS
+            )
+        } else {
+            startCheckoutFlow()
         }
     }
 
@@ -110,7 +145,8 @@ class CheckoutViewModel(application: Application) : AndroidViewModel(application
                 )
                 _uiState.value = CheckoutUiState.Result(
                     merchantName = merchant.name,
-                    recommendation = result.recommendation
+                    recommendation = result.recommendation,
+                    hasOtherNearbyStores = cachedNearbyCandidates.size > 1
                 )
             }
             is RecommendationResult.Error -> {
@@ -122,5 +158,10 @@ class CheckoutViewModel(application: Application) : AndroidViewModel(application
     override fun onCleared() {
         super.onCleared()
         aiEngine.close()
+    }
+
+    companion object {
+        private const val DEFAULT_RADIUS_METERS = 45.0
+        private const val WIDER_RADIUS_METERS = 150.0
     }
 }

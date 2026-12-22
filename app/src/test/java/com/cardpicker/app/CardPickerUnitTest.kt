@@ -24,7 +24,7 @@ class CardPickerUnitTest {
     fun `disambiguatePlaces returns SingleMerchant for single non-mall venue`() {
         val cafe = PlaceCandidate("1", "Blue Bottle Coffee", "coffee_shop", listOf("coffee_shop", "cafe"), "123 Main St", 12)
         val result = PlacesRepository.disambiguatePlaces(listOf(cafe))
-        assertEquals(PlaceResolution.SingleMerchant(cafe), result)
+        assertEquals(PlaceResolution.SingleMerchant(cafe, listOf(cafe)), result)
     }
 
     @Test

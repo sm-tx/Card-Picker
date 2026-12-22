@@ -33,8 +33,12 @@ class WalletMonitorAccessibilityService : AccessibilityService() {
             return
         }
         val pkg = event.packageName?.toString() ?: return
+        val cls = event.className?.toString() ?: ""
 
-        if (pkg != GOOGLE_WALLET_PACKAGE) {
+        val isWalletWindow = pkg == GOOGLE_WALLET_PACKAGE ||
+            (pkg == SYSTEM_UI_PACKAGE && cls.contains("Wallet", ignoreCase = true))
+
+        if (!isWalletWindow) {
             // User switched away from Google Wallet (and not into CardPicker or transient system UI):
             // remove any active Wallet card recommendation notification.
             if (pkg != packageName && pkg !in TRANSIENT_SYSTEM_PACKAGES) {
@@ -82,6 +86,7 @@ class WalletMonitorAccessibilityService : AccessibilityService() {
 
     companion object {
         const val GOOGLE_WALLET_PACKAGE = "com.google.android.apps.walletnfcrel"
+        private const val SYSTEM_UI_PACKAGE = "com.android.systemui"
         const val NOTIFICATION_ID = 2001
         private const val CHANNEL_ID = "wallet_checkout_prompt"
         private const val COOLDOWN_MILLIS = 30_000L
@@ -137,6 +142,7 @@ class WalletMonitorAccessibilityService : AccessibilityService() {
                 )
                 .setPriority(NotificationCompat.PRIORITY_HIGH)
                 .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
                 .setTimeoutAfter(AUTO_DISMISS_MILLIS)
                 .setAutoCancel(true)
                 .setContentIntent(pendingIntent)
